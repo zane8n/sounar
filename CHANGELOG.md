@@ -4,6 +4,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **Sync pins:** `sounar sync pin [name]` keeps the delays playing now (set by ear, say) under a
+  name, up to six; `sounar sync <name>` goes back to one, `sounar sync pins` lists them and
+  `sounar sync unpin <name>` forgets one. The panel shows them as buttons with a "Pin this".
+  Like stable and undo they play nothing, and `sounar sync <word>` never starts a measurement:
+  only a bare `sounar sync` plays chirps.
 - **Three presets instead of nine** (Music, Immersive, Movie): one per thing you do, each clearly
   different. The old ones are in docs/presets.md to paste into your own file; importing a
   prototype keeps them.

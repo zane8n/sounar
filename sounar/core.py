@@ -13,7 +13,7 @@ from sounar.layouts import loudness_db, plan
 from sounar.pipewire import PipeWire, db_to_raw, pct
 from sounar.presets import PARAMS, applicable, load_presets
 from sounar.speakers import load_setup
-from sounar.state import (Lock, effective, history, history_append, load_state, log, save_state, set_tweak)
+from sounar.state import (Lock, effective, history, history_append, load_state, log, now, save_state, set_tweak)
 
 UNIT_SUFFIX = {"dB": " dB", "ms": " ms", "Hz": " Hz", "": ""}
 
@@ -375,6 +375,80 @@ def undo_sync(ctx) -> str:
     ctx.say(f"sync: {msg}")
     ctx.tell("Speaker sync", f"Back to {msg}")
     return msg
+
+
+def pin_sync(ctx, name=None) -> str:
+    """`sounar sync pin [name]`: keep the delays playing now under a name to come back to."""
+    with Lock():
+        st = load_state(ctx.presets)
+        pinned = st.setdefault("sync_pins", {})
+        try:
+            name = syncpoints.pin_name(name if name is not None else syncpoints.next_pin_name(st))
+        except ValueError as e:
+            raise SounarError(str(e)) from None
+        if name not in pinned and len(pinned) >= syncpoints.PIN_MAX:
+            raise SounarError(f"already {syncpoints.PIN_MAX} pins: `sounar sync unpin <name>` one first")
+        again = name in pinned
+        pinned[name] = {"ts": now(), "sync_ms": dict(st.get("sync_ms", {}))}
+        save_state(st)
+    text = sync_text(ctx.setup, st)
+    log(f"sync pin {name}: {st.get('sync_ms', {})}" + (" (re-pinned)" if again else ""))
+    ctx.say(f"sync: pinned {name} ({text})" + (", replacing the old one" if again else ""))
+    ctx.tell("Speaker sync", f"Pinned {name}: {text}")
+    return name
+
+
+def use_pin(ctx, name) -> str:
+    """`sounar sync <name>`: back to a pin. Nothing is played; it is one undo step."""
+    with Lock():
+        st = load_state(ctx.presets)
+        found = {n: (p, fresh) for n, p, fresh in syncpoints.pins(st)}
+        if name not in found:
+            have = ", ".join(found)
+            raise SounarError(f"no pin {name!r}" + (f" (pins: {have})" if have else
+                              " - `sounar sync pin <name>` makes one") + "; `sounar sync` alone re-syncs")
+        p, fresh = found[name]
+        if not fresh:
+            raise SounarError(f"pin {name} is for other speakers than are connected now")
+        before = dict(st["sync_ms"])
+        if before != p["sync_ms"]:
+            st["sync_ms"] = dict(p["sync_ms"])
+            syncpoints.remember(st, "pin", before)
+            save_state(st)
+            _apply_all(ctx, st)
+    msg = f"{sync_text(ctx.setup, {'sync_ms': p['sync_ms']})}, pinned {p['ts'][11:16]} of {p['ts'][:10]}"
+    if before == p["sync_ms"]:
+        ctx.say(f"sync: already on {name} ({msg})")
+        ctx.tell("Speaker sync", f"Already on {name}: {msg}")
+        return msg
+    log(f"sync pin use {name}: {before} -> {st['sync_ms']}")
+    ctx.say(f"sync: {name} ({msg})")
+    ctx.tell("Speaker sync", f"{name}: {msg}")
+    return msg
+
+
+def unpin_sync(ctx, name) -> None:
+    """`sounar sync unpin <name>`: forget a pin."""
+    with Lock():
+        st = load_state(ctx.presets)
+        if name not in st.get("sync_pins", {}):
+            raise SounarError(f"no pin {name!r}")
+        p = st["sync_pins"].pop(name)
+        save_state(st)
+    log(f"sync unpin {name}: {p['sync_ms']}")
+    ctx.say(f"sync: unpinned {name}")
+    ctx.tell("Speaker sync", f"Unpinned {name}")
+
+
+def list_pins(ctx) -> list:
+    """`sounar sync pins`: one line per pin, ▶ on the one playing now."""
+    st = load_state(ctx.presets)
+    lines = [f"{'▶' if fresh and p['sync_ms'] == st.get('sync_ms') else ' '} {n:<16} "
+             f"{sync_text(ctx.setup, {'sync_ms': p['sync_ms']})}, pinned {p['ts'][11:16]} of {p['ts'][:10]}"
+             + ("" if fresh else "  [stale: for other speakers]") for n, p, fresh in syncpoints.pins(st)]
+    for line in lines or ["no pins: `sounar sync pin <name>` pins the sync playing now"]:
+        ctx.say(line)
+    return lines
 
 
 def stable_sync(ctx) -> str:

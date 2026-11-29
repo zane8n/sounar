@@ -37,7 +37,9 @@ means version 2.
                                  // distances per speaker (docs/room.md)
   "sync": {                      // `sounar sync undo` / `sounar sync stable`; each may be null
     "undo": {"text": "…", "sync_ms": {…}, "what": "sync", "ts": "…", "steps": 2},
-    "stable": {"text": "…", "sync_ms": {…}, "what": "calibration", "ts": "…", "active": true}
+    "stable": {"text": "…", "sync_ms": {…}, "what": "calibration", "ts": "…", "active": true},
+    "pins": [{"name": "night", "text": "…", "sync_ms": {…}, "ts": "…", "fresh": true, "active": false}],
+    "pin_max": 6
   },
   "calibration": {"source": "sounar calibrate", "ts": "2026-10-24T13:43:55", "measured": true},
   "files": {"setup": "...", "presets": "...", "log": "...", "docs": "..."}
@@ -58,7 +60,8 @@ and `params` are empty.
 | leveling / effects | `sounar -q effects leveling on|off`, `sounar -q effects off|on` |
 | balance / sync by ear | `sounar -q balance <speaker> ±dB`, `sounar -q nudge <speaker> ±ms` |
 | measure | `sounar sync`, `sounar calibrate` (they notify themselves) |
-| sync back | `sounar -q sync undo`, `sounar -q sync stable` |
+| sync back | `sounar -q sync undo`, `sounar -q sync stable`, `sounar -q sync <pin>` |
+| pins | `sounar -q sync pin [name]`, `sounar -q sync unpin <name>` |
 
 `-q` skips the notification: the widget shows the change itself. Changes are serialised by a
 lock, and refused (exit 1, message on stdout) while a measurement runs.

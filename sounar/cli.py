@@ -18,6 +18,9 @@ seat, and the Easy Effects preset that goes with it.
   sounar sync                     re-sync after a Bluetooth reconnect (~15 s of chirps, music paused)
   sounar sync undo                back to the sync before the last sync, calibration or nudges
   sounar sync stable              back to the sync the last calibration or settled sync found
+  sounar sync pin [name]          pin the sync playing now to come back to (up to 6; same name re-pins)
+  sounar sync <name>              back to that pin
+  sounar sync pins | unpin <name> the pins / forget one
                                   (nothing ever syncs on its own; these play nothing)
   sounar calibrate                once, and after moving a speaker (~1 min of test sounds)
   sounar room                     the room: echo, size, rough speaker distances, bass cuts
@@ -192,6 +195,18 @@ def run(cmd, a, quiet):
         core.undo_sync(ctx)
     elif cmd == "sync" and a[:1] == ["stable"]:
         core.stable_sync(ctx)
+    elif cmd == "sync" and a[:1] == ["pin"]:
+        core.pin_sync(ctx, a[1] if len(a) > 1 else None)
+    elif cmd == "sync" and a[:1] == ["pins"]:
+        core.list_pins(ctx)
+    elif cmd == "sync" and a[:1] == ["unpin"]:
+        if len(a) != 2:
+            raise SounarError("usage: sounar sync unpin <name> (`sounar sync pins` lists them)")
+        core.unpin_sync(ctx, a[1].lower())
+    elif cmd == "sync" and a[:1] in (["-h"], ["--help"], ["help"]):
+        print(__doc__)
+    elif cmd == "sync" and a:             # never a measurement: only a bare `sounar sync` plays chirps
+        core.use_pin(ctx, a[0].lower())
     elif cmd == "sync":
         from sounar.calibrate import sync
         sync(ctx)

@@ -92,7 +92,11 @@ Panel {
   readonly property bool busyMeasuring: measuringNow !== ""
 
   // ---------- sync back (stable / undo) and the room: map, walls, measurement ----------
-  readonly property var syncInfo: ready && st.sync ? st.sync : ({ undo: null, stable: null })
+  readonly property var syncInfo: ready && st.sync ? st.sync : ({ undo: null, stable: null, pins: [] })
+  // `sounar sync pin`: delays you chose, to come back to (click = use, right-click = forget)
+  readonly property var syncPins: syncInfo.pins || []
+  readonly property int pinMax: syncInfo.pin_max || 6
+  readonly property bool pinnedNow: syncPins.some(function(p) { return p.active })
   readonly property var roomInfo: ready && st.room ? st.room : null
   property var wallOverride: null       // {left, right, ahead, behind} while dragged / on its way
   property string dragWall: ""
@@ -1277,6 +1281,49 @@ Panel {
                     ? "Back to " + root.syncInfo.undo.text + ", from before the " + root.syncInfo.undo.what + ". Plays nothing"
                     : "Each sync, calibration or run of by-ear clicks can be undone here"
                   onClicked: root.run(["sync", "undo"])
+                }
+              }
+              Flow {
+                id: pinFlow
+                visible: root.total > 1
+                width: parent.width
+                spacing: Style.space(6)
+                readonly property real cellWidth: (width - 2 * spacing) / 3
+                Repeater {
+                  model: root.syncPins
+                  delegate: Button {
+                    required property var modelData
+                    width: pinFlow.cellWidth
+                    iconText: root.iconPin
+                    text: modelData.name
+                    fontSize: Style.font.caption
+                    foreground: root.bar.foreground
+                    fontFamily: root.bar.fontFamily
+                    bordered: true
+                    selected: modelData.active
+                    enabled: modelData.fresh && !modelData.active && !root.busyMeasuring
+                    opacity: modelData.fresh ? 1 : 0.45
+                    tooltipText: (modelData.fresh ? modelData.text : "For other speakers than are connected now")
+                      + " · pinned " + modelData.ts.substring(11, 16) + ", " + modelData.ts.substring(0, 10)
+                      + " · right-click forgets it"
+                    onClicked: root.run(["sync", modelData.name])
+                    onRightClicked: root.run(["sync", "unpin", modelData.name])
+                  }
+                }
+                Button {
+                  width: pinFlow.cellWidth
+                  iconText: "+"
+                  text: root.pinnedNow ? "Pinned" : "Pin this"
+                  fontSize: Style.font.caption
+                  foreground: root.bar.foreground
+                  fontFamily: root.bar.fontFamily
+                  bordered: true
+                  enabled: !root.pinnedNow && root.syncPins.length < root.pinMax && !root.busyMeasuring
+                  opacity: enabled ? 1 : 0.45
+                  tooltipText: root.syncPins.length >= root.pinMax
+                    ? "All " + root.pinMax + " pins used: right-click one to forget it"
+                    : "Keep the sync playing now to come back to. Name it with `sounar sync pin <name>`"
+                  onClicked: root.run(["sync", "pin"])
                 }
               }
               Text {

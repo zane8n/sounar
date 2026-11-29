@@ -43,7 +43,8 @@ def status_json(ctx) -> dict:
                      "ee": v.ee, "tweaked": bool(st["tweaks"].get(k))} for k, v in ctx.presets.items()],
         "params": [], "tweaked": bool(tw),
         "effects": _effects(ctx, eff, st),
-        "loudness_db": None, "outputs": [], "sync_text": "", "sync": {"undo": None, "stable": None},
+        "loudness_db": None, "outputs": [], "sync_text": "",
+        "sync": {"undo": None, "stable": None, "pins": [], "pin_max": syncpoints.PIN_MAX},
         "room": roommeasure.info(st),
         "calibration": {"source": st["calibration"]["source"], "ts": st["calibration"]["ts"],
                         "measured": st["calibration"]["ts"] is not None},
@@ -117,6 +118,10 @@ def status_text(ctx) -> str:
         s = j["sync"]["stable"]
         lines.append(f"    stable sync: {s['text']}, from the {s['what']} at {s['ts'][11:16]}"
                      + (" (active)" if s["active"] else " (`sounar sync stable` goes back to it)"))
+    if j["sync"].get("pins"):
+        lines.append("    sync pins: " + ", ".join(
+            f"{p['name']} ({p['text']}{'' if p['fresh'] else ', stale'}{', active' if p['active'] else ''})"
+            for p in j["sync"]["pins"]))
     if j["sync"]["undo"]:
         u = j["sync"]["undo"]
         lines.append(f"    sync undo: back to {u['text']}, from before the {u['what']} at {u['ts'][11:16]}")

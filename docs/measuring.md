@@ -30,13 +30,17 @@ Speakers on cables keep their delay, so this is only needed for Bluetooth. The g
 when a Bluetooth speaker reconnected. Nothing ever syncs on its own: the delays change only when
 you ask.
 
-## Stable sync and undo (nothing is played)
+## Stable sync, pins and undo (nothing is played)
 
 - `sounar sync stable` goes back to the **stable sync**: the delays the last calibration, or the
   last `sounar sync` that ended in sync, settled on. By-ear nudges, undo and a sync that didn't
   settle never change it, so it's the fixed point to return to when things sound off.
 - `sounar sync undo` goes back one step: before the last sync, calibration, switch to stable or
   run of nudges (nudges less than a minute apart are one step). Again to go further back.
+- `sounar sync pin [name]` keeps the delays playing now under a name (pin1, pin2, ... without
+  one), up to six; the same name again re-pins. `sounar sync <name>` goes back to it,
+  `sounar sync pins` lists them, `sounar sync unpin <name>` forgets one. Pins are yours: nothing
+  but you changes them. A pin for other outputs than now is shown as stale and not applied.
 
 Both remember which outputs they were for: delays saved while another output was connected (a
 TV joined for a while, say) aren't offered for the usual set. A stable sync is right for the

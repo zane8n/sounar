@@ -1,4 +1,4 @@
-"""Sync undo points and the stable sync: `sounar sync undo` and `sounar sync stable`.
+"""Sync undo points, the stable sync and pins: `sounar sync undo|stable|pin|<name>`.
 
 Every sync, calibration, run of by-ear nudges and switch to stable leaves an undo point: the
 delays from before it. The stable sync is the set of delays the last measurement settled on (a
@@ -7,7 +7,11 @@ never change it, so it's the fixed point to go back to. Nothing ever syncs on it
 change only when you ask.
 
 Points belong to one set of outputs: a point saved while another output was connected (a TV
-joined for a while, say) holds delays for a different system and is not offered."""
+joined for a while, say) holds delays for a different system and is not offered.
+
+Pins are delays you chose (by ear, say) and named, to come back to; up to PIN_MAX of them. A pin
+for other outputs than now is kept but stale: it isn't applied."""
+import re
 import time
 from datetime import datetime
 
@@ -15,7 +19,10 @@ from sounar.state import now
 
 NUDGE_RUN_S = 60         # nudges this close together are one undo step
 KEEP = 20                # undo points kept
-WHAT = {"sync": "sync", "calibrate": "calibration", "nudge": "by-ear changes", "stable": "switch to stable"}
+WHAT = {"sync": "sync", "calibrate": "calibration", "nudge": "by-ear changes", "stable": "switch to stable",
+        "pin": "switch to a pin"}
+PIN_MAX = 6
+PIN_RESERVED = {"undo", "stable", "pin", "pins", "unpin", "help"}
 
 
 def remember(st, what, before) -> None:
@@ -53,6 +60,26 @@ def stable_point(st):
     return s if s and _same_outputs(s["sync_ms"], set(st.get("sync_ms", {}))) else None
 
 
+def pin_name(name) -> str:
+    """A pin's name, lower-cased; ValueError if it can't be one."""
+    n = (name or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,15}", n) or n in PIN_RESERVED:
+        raise ValueError(f"pin name {name!r}: 1-16 letters, digits, - or _, not one of "
+                         + ", ".join(sorted(PIN_RESERVED)))
+    return n
+
+
+def next_pin_name(st) -> str:
+    taken = st.get("sync_pins", {})
+    return next(f"pin{i}" for i in range(1, PIN_MAX + 2) if f"pin{i}" not in taken)
+
+
+def pins(st) -> list:
+    """[(name, pin, fresh)] in the order pinned; a pin isn't fresh if it was for other outputs."""
+    keys = set(st.get("sync_ms", {}))
+    return [(n, p, _same_outputs(p["sync_ms"], keys)) for n, p in st.get("sync_pins", {}).items()]
+
+
 def _same_outputs(sync_ms, keys) -> bool:
     """Delays for the same outputs as now. None at all (a fresh install) fits any outputs."""
     return not sync_ms or not keys or set(sync_ms) == keys
@@ -75,4 +102,7 @@ def info(st, text_of) -> dict:
     if s:
         stable = {"text": text_of(s), "sync_ms": s["sync_ms"], "what": WHAT.get(s["what"], s["what"]),
                   "ts": s["ts"], "active": s["sync_ms"] == st.get("sync_ms", {})}
-    return {"undo": undo, "stable": stable}
+    cur = st.get("sync_ms", {})
+    pinned = [{"name": n, "text": text_of(p), "sync_ms": p["sync_ms"], "ts": p["ts"], "fresh": fresh,
+               "active": fresh and p["sync_ms"] == cur} for n, p, fresh in pins(st)]
+    return {"undo": undo, "stable": stable, "pins": pinned, "pin_max": PIN_MAX}

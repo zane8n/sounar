@@ -64,6 +64,7 @@ sounar vocal +0.5       # fine-tune the active preset
 sounar menu             # a picker (Omarchy menu, Walker, Fuzzel, Rofi, Wofi, bemenu or dmenu)
 sounar sync             # after a Bluetooth speaker reconnects (~15 s of chirps)
 sounar sync stable      # back to the last sync that settled (plays nothing)
+sounar sync pin night   # keep the delays you like; `sounar sync night` goes back to them
 sounar room measure     # the room's echo and size, rough distances, gentle bass cuts (~30 s)
 sounar help             # everything else
 ```
