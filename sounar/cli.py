@@ -123,7 +123,7 @@ def run(cmd, a, quiet):
     params = set(PARAMS) | {"center"}
     if cmd not in KNOWN | params | {"-h", "--help", "help", "--version", "version", "uninstall", "setup"}:
         if cmd not in load_presets(paths.user_presets_file()):
-            print(__doc__)
+            print(f'✗ sounar: no verb or preset "{cmd}"   (sounar help · sounar list)', file=sys.stderr)
             return 2
     if cmd in ("-h", "--help", "help"):
         print(__doc__)
@@ -267,7 +267,7 @@ def run(cmd, a, quiet):
     elif cmd in ctx.presets:
         core.switch(ctx, cmd)
     else:
-        print(__doc__)
+        print(f'✗ sounar: no verb or preset "{cmd}"   (sounar help · sounar list)', file=sys.stderr)
         return 2
     return 0
 

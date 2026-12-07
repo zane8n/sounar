@@ -33,6 +33,7 @@ def status_json(ctx) -> dict:
     eff = effective(st, ctx.presets)
     tw = st["tweaks"].get(eff.id, {})
     out = {
+        "name": "sounar", "state": "on", "summary": f"{eff.label} preset",  # CLI §7 header (round-07)
         "version": VERSION,
         "setup": {"done": ctx.setup is not None, "file": str(paths.setup_file())},
         "preset": eff.id, "previous": st.get("previous"),
