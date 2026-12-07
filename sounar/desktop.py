@@ -1,6 +1,7 @@
 """Desktop pieces: notifications (any desktop), the preset menu (`sounar menu`), and the
 Omarchy menu rows. Everything here only reads presets and state and runs `sounar` commands."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -21,6 +22,10 @@ OMARCHY = ["omarchy-menu", "summon", "sounar"]
 
 def notify(title, body="", icon="audio-speakers"):
     """A desktop notification that replaces Sounar's previous one."""
+    kn = os.path.expanduser("~/.local/bin/kioo-notify")  # on a Kioo laptop: the shared door (rung 2, one toast)
+    if os.access(kn, os.X_OK):
+        subprocess.run([kn, "2", "Sounar", title, body, "--key", "sounar", "--update"], check=False)
+        return
     if not shutil.which("notify-send"):
         return
     subprocess.run(["notify-send", "-a", "Sounar", "-i", icon,
