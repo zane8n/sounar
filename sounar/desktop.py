@@ -96,6 +96,9 @@ def omarchy_rows(presets) -> dict:
                                  "checked": f'[ "$(cat {current} 2>/dev/null)" = "{pid}" ]'}
     rows["sounar.zsync"] = {"icon": "󰓅", "label": "Sync speakers",
                             "description": "After a reconnect: ~15 s of chirps, music paused", "action": "sounar sync"}
+    rows["sounar.zstable"] = {"icon": "󰐃", "label": "Stable sync",
+                              "description": "Back to the last measured sync, nothing is played",
+                              "action": "sounar sync stable"}
     rows["sounar.zcalibrate"] = {"icon": "󰔡", "label": "Calibrate",
                                  "description": "Once, or after moving a speaker: ~1 min of test sounds",
                                  "action": "sounar calibrate"}
@@ -122,8 +125,9 @@ def write_omarchy_menu(path, presets) -> None:
 
 
 def refresh_omarchy_menu(presets) -> None:
-    """Bring the Omarchy menu rows up to date when the presets changed (Omarchy only)."""
-    if not shutil.which("omarchy-menu"):
+    """Bring the Omarchy menu rows up to date when the presets changed (Omarchy only; never in a
+    dry run, which may point at other state and config directories)."""
+    if not shutil.which("omarchy-menu") or paths.dry_run():
         return
     f = omarchy_menu_file()
     sources = [p for p in (paths.user_presets_file(), paths.package_data() / "presets.toml") if p.exists()]
