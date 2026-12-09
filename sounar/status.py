@@ -93,14 +93,15 @@ def status_json(ctx) -> dict:
 
 
 def _hour(at):
-    return "sub" if at is None else f"{at:g} o'clock"
+    return "sub" if at is None else f"{round(at, 2):g} o'clock"
 
 
 def status_text(ctx) -> str:
     j = status_json(ctx)
     lines = [f"Sounar: {j['label']} ({j['preset']}), {j['live_layout']} layout"
              + (f"  [{j['summary']}]" if j.get("state") in ("off", "idle") else "")
-             + ("" if j["applied"] or not j["outputs"] else "  [not applied: `sounar apply`]")]
+             + ("" if j["applied"] or not j["outputs"] or j.get("state") in ("off", "idle")
+                else "  [not applied: `sounar apply`]")]
     if j["tagline"]:
         lines.append(f"  {j['tagline']}")
     if not j["setup"]["done"]:
