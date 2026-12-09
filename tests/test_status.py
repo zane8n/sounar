@@ -64,7 +64,7 @@ def test_outputs_section(ctx):
 def test_disconnected_output(ctx):
     ctx.pw.remove_sink(ctx.setup.outputs[1].node)
     j = status_json(ctx)
-    assert j["outputs"][1]["connected"] is False and j["live_layout"] == "stereo" and "missing" in j["note"]
+    assert j["outputs"][1]["connected"] is False and j["live_layout"] == "stereo" and "One speaker" in j["note"]
 
 
 def test_status_text_mentions_preset(ctx):

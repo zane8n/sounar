@@ -48,7 +48,7 @@ def test_switch_partial_connection_stereo_note(ctx):
     ctx.pw.remove_sink(ctx.setup.outputs[1].node)
     p = core.switch(ctx, "music-room")
     assert p.layout == "stereo" and len(graph_calls(ctx)) == 1
-    assert "missing" in ctx.notes[-1][1]
+    assert "One speaker" in ctx.notes[-1][1]
 
 
 def test_switch_no_speakers(ctx):

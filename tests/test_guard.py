@@ -35,7 +35,7 @@ def test_quiet_when_all_is_well(ctx):
 def test_restores_default_output(ctx):
     ctx.pw.default = ctx.setup.outputs[0].node
     msgs = guard(ctx).check()
-    assert ctx.pw.default == "sounar" and any("default output" in m for m in msgs)
+    assert ctx.pw.default == "sounar" and any("sound to" in m for m in msgs)
 
 
 def test_unmutes_feed_and_sets_100(ctx):
@@ -183,3 +183,62 @@ def test_at_most_one_restart_per_ten_minutes():
         g.safe_check()
     assert len([c for c in stack.calls if c[:2] == ("restart", "pipewire.service")]) == 1
     assert stack.notes.count("Audio is stuck") == 1
+
+
+# ---------------------------------------------------------------- routing (sounar.route)
+
+def necklace():
+    from sounar.pipewire import Sink
+    return Sink("bluez_output.00_00_00_00_00_09.1", "Necklace", ["FL", "FR"], 50000, "aac",
+                "bluez_card.00_00_00_00_00_09", "headset-output", 0, "bluetooth")
+
+
+def test_headphones_get_the_sound_and_give_it_back(ctx):
+    g = guard(ctx)
+    g.check()
+    ctx.pw.add_sink(necklace())
+    msgs = g.check()
+    assert ctx.pw.default == necklace().name and any("Necklace" in m for m in msgs)
+    ctx.pw.remove_sink(necklace().name)
+    g.check()
+    assert ctx.pw.default == "sounar"
+
+
+def test_headphones_never_join_or_restart_easy_effects(ctx):
+    g = guard(ctx)
+    g.check()
+    ctx.pw.add_sink(necklace())
+    g.check()
+    ctx.pw.link_text = "ee_soe_output_level:output_FL\n  |-> bluez_output.00_00_00_00_00_09.1:playback_FL\n"
+    g.check()
+    assert not any(c[:2] == ("systemctl", "restart") and "easyeffects" in c[-1] for c in ctx.pw.calls)
+
+
+def test_a_hand_picked_output_stays_until_something_changes(ctx):
+    g = guard(ctx)
+    g.check()
+    ctx.pw.default = "alsa_output.laptop"
+    assert g.check() == [] and ctx.pw.default == "alsa_output.laptop"
+
+
+def test_one_speaker_plays_on_its_own(ctx):
+    g = guard(ctx)
+    g.check()
+    lone = ctx.setup.outputs[0].node
+    ctx.pw.remove_sink(ctx.setup.outputs[1].node)
+    g.check()
+    assert ctx.pw.default == lone
+    ctx.pw.add_sink(bt_sink(2, "Speaker B"))
+    g.check()
+    assert ctx.pw.default == "sounar"
+
+
+def test_off_leaves_routing_alone(ctx):
+    core.set_mode(ctx, "off")
+    g = guard(ctx)
+    ctx.pw.default = ctx.setup.outputs[0].node
+    g.check()
+    assert ctx.pw.default == ctx.setup.outputs[0].node
+    core.set_mode(ctx, "on")
+    g.check()
+    assert ctx.pw.default == "sounar"

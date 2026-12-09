@@ -228,8 +228,9 @@ Panel {
     if (measuringNow === "sync") return "Syncing speakers · music paused"
     if (measuringNow === "calibrate") return "Calibrating · music paused"
     if (measuringNow === "room") return "Measuring the room · music paused"
-    if (connected === 0) return "No speakers connected"
-    if (connected < total) return missingName + " missing · plain stereo"
+    if (st.mode === "off") return "Off · the sound stays where you put it"
+    if (st.route && !st.route.engaged) return "Waiting · " + st.route.why
+    if (connected < total) return connected + " of " + total + " speakers"
     if (pendingPreset !== "") return "Switching"
     if (!st.applied) return "Re-applying the preset"
     var bits = [st.live_layout === "stereo" ? "as wired" : st.live_layout]
@@ -239,8 +240,9 @@ Panel {
     if (e.leveling && e.target_live !== null && !e.bypass) bits.push(minus(e.target_live) + " LUFS")
     return bits.join(" · ")
   }
+  readonly property bool engaged: ready && !!st.route && st.route.engaged
   readonly property bool heroWarn: ready && !busyMeasuring
-    && (!setupDone || connected < total || (!st.applied && pendingPreset === ""))
+    && (!setupDone || (engaged && !st.applied && pendingPreset === ""))
 
   // ---------- Formatting ----------
   function minus(s) { return String(s).replace("-", "−") }
@@ -687,8 +689,8 @@ Panel {
             id: heroLabels
             anchors.left: heroIcon.right
             anchors.leftMargin: Style.space(12)
-            anchors.right: backBtn.visible ? backBtn.left : parent.right
-            anchors.rightMargin: backBtn.visible ? Style.space(10) : 0
+            anchors.right: powerBtn.visible ? powerBtn.left : (backBtn.visible ? backBtn.left : parent.right)
+            anchors.rightMargin: powerBtn.visible || backBtn.visible ? Style.space(10) : 0
             anchors.verticalCenter: parent.verticalCenter
             spacing: Style.space(2)
 
@@ -740,6 +742,24 @@ Panel {
               elide: Text.ElideRight
               width: parent.width
             }
+          }
+
+          Button {
+            id: powerBtn
+            visible: root.ready && root.setupDone
+            anchors.right: backBtn.visible ? backBtn.left : parent.right
+            anchors.rightMargin: backBtn.visible ? Style.space(8) : 0
+            anchors.verticalCenter: parent.verticalCenter
+            iconText: root.glyph(0xF0425)
+            fontSize: Style.font.caption
+            foreground: root.ready && root.st.mode === "off" ? Qt.darker(root.bar.foreground, 1.5) : Color.accent
+            fontFamily: root.bar.fontFamily
+            bordered: true
+            enabled: !root.busyMeasuring
+            tooltipText: root.ready && root.st.mode === "off"
+              ? "Sounar is off: turn it on (headphones play on their own, 2+ speakers play as Sounar)"
+              : "Turn Sounar off: the sound stays on whatever output you pick"
+            onClicked: root.run([root.st.mode === "off" ? "on" : "off"])
           }
 
           Button {

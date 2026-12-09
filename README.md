@@ -86,7 +86,12 @@ person with the same speakers.
 
 Each output runs a small filter graph inside PipeWire that Sounar rewrites live: no extra
 latency, no restart, and the delays are exact to the sample. A background service (the guard)
-puts things back after a speaker reconnects. Read more:
+puts things back after a speaker reconnects.
+
+Sounar only steps in when it has something to arrange. Headphones, earbuds or a neckband (any
+Bluetooth or USB output that isn't one of your speakers) get the sound directly; two or more of
+your speakers play as Sounar, in any combination; one speaker plays on its own. `sounar off`
+leaves the output entirely to you. New speaker: `sounar speaker add <name> at <hour>`. Read more:
 
 - [How it works](docs/how-it-works.md): the sound path, the guard, why Bluetooth needs a keep-alive
 - [Layouts](docs/layouts.md): what each speaker plays, and the formulas

@@ -27,9 +27,16 @@ seat, and the Easy Effects preset that goes with it.
   sounar room measure             ~30 s of sweeps (built-in speaker + each speaker), music paused
   sounar room correction on|off   the gentle bass cuts for the room's booms (on after measuring)
   sounar room walls L R A B       the walls by hand: metres from your seat to each
+  sounar on | off                 off: the sound stays on whatever output you pick; on (default):
+                                  headphones/neckbands play on their own, 2+ speakers play as Sounar,
+                                  one speaker plays alone
   sounar setup [--example NAME]   tell Sounar about your speakers (`--list-examples` shows the examples)
   sounar speakers                 the speaker map
   sounar speaker <speaker> at <hour>   move a speaker (an hour on the clock face around your seat)
+  sounar speaker add <device> at <hour>       a new speaker (a stereo box); <device> = part of its
+                                  name or address. `at <h1>,<h2>`: its left and right jacks feed two boxes
+  sounar speaker remove <speaker> forget a speaker (it then plays on its own, like headphones)
+                                  (add/remove restart the audio once: a few seconds of silence)
   sounar status --json            everything, for widgets (docs/status-json.md)
   sounar doctor                   a report for bug reports (addresses and names stripped)
   sounar undo | history           undo the last volume change / list recent ones
@@ -116,7 +123,7 @@ def _uninstall(args):
 
 KNOWN = {"status", "-s", "list", "ls", "speakers", "set", "next", "prev", "back", "menu", "menu-install", "tune",
          "reset", "effects", "ee", "balance", "nudge", "sync", "calibrate", "apply", "verify", "is", "undo",
-         "history", "doctor", "guard", "keepalive", "room", "speaker"}
+         "history", "doctor", "guard", "keepalive", "room", "speaker", "on", "off"}
 
 
 def run(cmd, a, quiet):
@@ -213,6 +220,19 @@ def run(cmd, a, quiet):
     elif cmd == "calibrate":
         from sounar.calibrate import calibrate
         calibrate(ctx)
+    elif cmd in ("on", "off"):
+        core.set_mode(ctx, cmd)
+    elif cmd == "speaker" and a[:1] == ["add"]:
+        if len(a) != 4 or a[2] != "at":
+            raise SounarError("usage: sounar speaker add <device> at <hour>  (or at <h1>,<h2> for a twin output)")
+        hours = [_number(h, "the hour") for h in a[3].split(",")]
+        from sounar import speakeredit
+        speakeredit.add(ctx, a[1], hours)
+    elif cmd == "speaker" and a[:1] == ["remove"]:
+        if len(a) != 2:
+            raise SounarError("usage: sounar speaker remove <speaker>")
+        from sounar import speakeredit
+        speakeredit.remove(ctx, a[1])
     elif cmd == "speaker":
         if len(a) != 3 or a[1] != "at":
             raise SounarError("usage: sounar speaker <speaker> at <hour>  (12 = ahead, 3 = right, 9 = left)")

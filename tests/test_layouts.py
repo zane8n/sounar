@@ -164,7 +164,7 @@ def test_missing_output_falls_back(tmp_home, ps):
     st = load_state(ps)
     p = plan(s, eff(ps, st, "music-room"), st, {"node1"})
     assert p.layout == "stereo" and p.wanted == "room" and len(p.outputs) == 1
-    assert "missing" in p.note
+    assert "One speaker" in p.note
 
 
 def test_no_outputs_connected(tmp_home, ps):
@@ -206,3 +206,17 @@ def test_loudness_stereo_reference_is_zero(tmp_home, ps):
     st = load_state(ps)
     assert loudness_db(s, eff(ps, st, "tv"), st, side_gain=1.7) == pytest.approx(0.0)
     assert loudness_db(s, eff(ps, st, "party", width=0.0), st, side_gain=1.7) < 0
+
+
+@pytest.mark.parametrize("name", sorted(examples()))
+def test_any_two_connected_outputs_arrange(ps, name):
+    """Different speakers on different days: every pair of a setup's outputs plays the room
+    layout on its own (one output alone falls back to stereo)."""
+    from itertools import combinations
+    s = setup_of(name)
+    st = load_state(ps)
+    for pair in combinations([o.node for o in s.outputs], 2):
+        p = plan(s, eff(ps, st, "music-room"), st, set(pair))
+        assert p.layout == "room" and len(p.outputs) == 2
+        for op in p.outputs:
+            sim.responses(op.text)                    # parses and runs

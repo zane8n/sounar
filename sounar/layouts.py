@@ -15,7 +15,7 @@ from sounar.graph import Graph, bq
 from sounar.speakers import anchor
 
 REF_SIDE_GAIN = 1.7      # side gain of Sounar Default's widening: the loudness reference (stereo + Default)
-MISSING = "Some speakers are missing: plain stereo for now"
+MISSING = "One speaker connected: plain stereo until another one joins"
 
 
 def db(x):
@@ -303,7 +303,7 @@ def plan(setup, eff, st, connected, force_layout=None) -> Plan:
     if not outs:
         return Plan("stereo", wanted, [], "No speakers connected")
     layout, note = wanted, ""
-    if layout in ("room", "spread") and len(outs) < len(setup.outputs):
+    if layout in ("room", "spread") and len(outs) < 2:          # any 2+ of your speakers arrange
         layout, note = "stereo", MISSING
     playing = [s for o in outs for s in o.speakers]
     delays = speaker_delays(setup, layout, st, playing)

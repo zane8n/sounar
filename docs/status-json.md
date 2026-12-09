@@ -9,12 +9,18 @@ means version 2.
 ```json
 {
   "version": 1,
+  "state": "on",                 // "on", "idle" (nothing to arrange right now) or "off" (`sounar off`)
+  "summary": "Music preset",     // one line for a tooltip
+  "mode": "on",                  // `sounar on|off`
+  "route": {"target": "sounar",  // where the sound goes now (null: left to you / PipeWire)
+            "why": "2 speakers connected", "engaged": true, "default": "sounar",
+            "personal": [{"node": "bluez_output....", "label": "Headphones", "bus": "bluetooth"}]},
   "setup": {"done": true, "file": "~/.config/sounar/setup.toml"},
   "preset": "music-room", "previous": "tv",
   "label": "Music Room", "tagline": "Vocals up front, ...", "icon": "󰝚",
   "layout": "room",              // the preset's layout
-  "live_layout": "room",         // what is playing: "stereo" while an output is missing
-  "note": "",                    // e.g. "Some speakers are missing: plain stereo for now"
+  "live_layout": "room",         // what is playing: "stereo" while only one output is connected
+  "note": "",                    // e.g. "One speaker connected: plain stereo until another one joins"
   "applied": true,               // every output runs the preset's graph
   "measuring": null,             // "sync" / "calibrate" while measuring: changes are refused
   "presets": [{"id", "label", "tagline", "icon", "layout", "ee", "tweaked"}],
@@ -55,6 +61,7 @@ and `params` are empty.
 | Do | Command |
 |---|---|
 | switch preset | `sounar -q set <id>`, `sounar -q back` |
+| on / off | `sounar -q on`, `sounar -q off` |
 | fine-tune | `sounar -q tune vocal=1.5 bass=2`, `sounar -q reset` |
 | Easy Effects preset for this preset | `sounar -q effects "<name>"`, `sounar -q effects preset` |
 | leveling / effects | `sounar -q effects leveling on|off`, `sounar -q effects off|on` |

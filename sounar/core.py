@@ -566,3 +566,26 @@ def output_balance_db(ctx, st) -> dict:
         per[o.id] = 10 * math.log10(p) if p > 0 else -120.0
     mean = sum(per.values()) / len(per) if per else 0.0
     return {k: round(v - mean, 1) for k, v in per.items()}
+
+
+# ---------------------------------------------------------------- on / off
+
+def set_mode(ctx, mode):
+    """`sounar on|off`: off hands the default output back to you (the guard stops routing);
+    on returns to the rules in sounar.route and applies them now."""
+    from sounar import route
+    if mode not in ("on", "off"):
+        raise SounarError("usage: sounar on | sounar off")
+    with Lock():
+        st = load_state(ctx.presets)
+        st["mode"] = mode
+        save_state(st)
+    log(f"mode {mode}")
+    if mode == "off":
+        ctx.tell("Sounar off", "The sound stays on whatever output you pick")
+        return None
+    tgt, why = route.target(ctx.setup, ctx.pw.sinks(), mode)
+    if tgt and tgt != ctx.pw.default_sink():
+        ctx.pw.set_default_sink(tgt)
+    ctx.tell("Sounar on", why[:1].upper() + why[1:])
+    return tgt

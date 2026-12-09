@@ -2,7 +2,7 @@
 bar panel and anyone building a widget; the contract is docs/status-json.md)."""
 from pathlib import Path
 
-from sounar import paths, roommeasure, syncpoints
+from sounar import paths, roommeasure, route, syncpoints
 from sounar.core import current_plan, leveling_target, output_balance_db, sync_text, verify
 from sounar.effects import side_gain
 from sounar.layouts import loudness_db
@@ -51,8 +51,19 @@ def status_json(ctx) -> dict:
                         "measured": st["calibration"]["ts"] is not None},
         "files": _files(),
     }
+    out["mode"] = st.get("mode", "on")
     if ctx.setup is None:
         return out
+    listed = ctx.pw.sinks()
+    tgt, why = route.target(ctx.setup, listed, out["mode"])
+    out["route"] = {"target": tgt, "why": why, "engaged": tgt == ctx.setup.combine_node,
+                    "default": ctx.pw.default_sink(),
+                    "personal": [{"node": s.name, "label": s.description, "bus": s.bus}
+                                 for s in route.personal(ctx.setup, listed)]}
+    if out["mode"] == "off":
+        out.update(state="off", summary="off: the sound stays where you put it")
+    elif not out["route"]["engaged"]:
+        out.update(state="idle", summary=f"waiting: {why}")
     p = current_plan(ctx, st, eff)
     out.update(live_layout=p.layout, note=p.note, applied=bool(p.outputs) and not verify(ctx, st),
                sync_text=sync_text(ctx.setup, st),
@@ -88,6 +99,7 @@ def _hour(at):
 def status_text(ctx) -> str:
     j = status_json(ctx)
     lines = [f"Sounar: {j['label']} ({j['preset']}), {j['live_layout']} layout"
+             + (f"  [{j['summary']}]" if j.get("state") in ("off", "idle") else "")
              + ("" if j["applied"] or not j["outputs"] else "  [not applied: `sounar apply`]")]
     if j["tagline"]:
         lines.append(f"  {j['tagline']}")

@@ -8,9 +8,11 @@ second output whose left jack fed a speaker at 2 and whose right jack fed one at
 its files and writes:
 
   setup.toml     the two outputs (from its correction rule, in order), their correction EQ, the
-                 microphone, and its existing combined output (kept, so PipeWire needn't restart)
+                 microphone, the positions dragged on its room map, and its combined output's name
+                 (Sounar then manages that output: only the speakers join it, not headphones)
   state.json     active and previous preset, fine-tuning, calibration (levels, the rear speaker's
-                 offset) and sync delays, mapped to the new speaker ids
+                 offset), sync delays, sync undo/stable/pins and the room measurement, mapped to
+                 the new speaker ids
   presets.toml   only what differs from Sounar's built-in presets
   history.jsonl  the last recorded volumes and latency offsets, so the guard keeps restoring them
 
@@ -33,6 +35,39 @@ from sounar.speakers import Output, Setup, Speaker, dumps  # noqa: E402
 EE = {"Default": "Sounar Default", "Default Room": "Sounar Room", "Classical Clarity": "Sounar Classical",
       "Classical Room": "Sounar Classical Room", "Late Night": "Sounar Late Night", "Movie Night": "Sounar Movie Night"}
 IDS = ["front-left", "front-right", "rear-right"]
+DEFAULT_AT = [11.0, 2.0, 4.0]
+# The prototype named its three units and two links after the devices; its files always list
+# them in the same order (stereo box, twin front, twin rear / box link, twin link), so they are
+# read by position, like everything else here.
+
+
+def by_order(d, ids):
+    return {ids[i] if i < len(ids) else k: v for i, (k, v) in enumerate(d.items())}
+
+
+def hour(angle):
+    """The prototype's room-map angle (0 ahead, 90 right, -90 left) as a clock hour."""
+    return round((angle / 30.0) % 12 or 12.0, 4)
+
+
+def sync_of(d):
+    return {k: float(v) for k, v in by_order(d, IDS[:2]).items()}
+
+
+def room_of(r):
+    """The prototype's room record in 0.1's shape: per-speaker results under `speakers`, and
+    the shared bass cuts (the prototype stored the same cuts on every unit) under `cuts`."""
+    if not r:
+        return None
+    r = dict(r)
+    units = r.pop("units", {}) or {}
+    r["speakers"] = {k: {x: v.get(x) for x in ("dist_est", "heard", "snr_db", "drr_db")}
+                     for k, v in by_order(units, IDS).items()}
+    cuts = [[{k: c[k] for k in ("freq", "gain", "q")} for c in (u.get("cuts") or [])] for u in units.values()]
+    r["cuts"] = cuts[0] if cuts and all(c == cuts[0] for c in cuts) else []
+    for k in [k for k in r if k.endswith("_extra_m")]:
+        r.pop(k)
+    return r
 RULE = re.compile(r'node\.name\s*=\s*"([^"]+)".*?filters\s*=\s*\[(.*?)\]\s*\}', re.S)
 EQ = re.compile(r"\{ type = bq_(\w+) freq = ([-\d.]+) gain = ([-\d.]+) q = ([-\d.]+) \}")
 
@@ -74,6 +109,8 @@ def preset_overrides(proto_file):
         for k, v in p.items():
             if k == "tagline" and b is not None:
                 continue
+            if k == "arrange":          # the retired Triangle switch; 0.1 has no such setting
+                continue
             if k == "ee":
                 v = EE.get(v, v)
             mine = None if b is None else (b.params.get(k) if k in b.params else getattr(b, k, None))
@@ -98,6 +135,9 @@ def main():
     ap.add_argument("--config")
     ap.add_argument("--state")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--keep-combine", action="store_true",
+                    help="keep the prototype's combined output (it plays to EVERY Bluetooth output, "
+                         "headphones included); by default Sounar writes its own, listing only the speakers")
     a = ap.parse_args()
     home = Path(a.home)
     proto_state = home / ".local/state/sounar/state.json"
@@ -110,9 +150,12 @@ def main():
         print(f"{proto_state} is already in Sounar 0.1's format: already imported")
         return 1
     (box, box_eq), (twin, twin_eq) = corrections(home)
-    setup = Setup([Output(box, [Speaker("front-left", ["FL", "FR"], 11.0, bass_boost=False)], box_eq),
-                   Output(twin, [Speaker("front-right", ["FL"], 2.0), Speaker("rear-right", ["FR"], 4.0)], twin_eq)],
-                  mic=mic(home), combine_node=combine_node(home), combine_managed=False)
+    pos = [hour(v["angle"]) if "angle" in v else None for v in (old.get("positions") or {}).values()]
+    at = [(pos[i] if i < len(pos) and pos[i] is not None else d) for i, d in enumerate(DEFAULT_AT)]  # as dragged
+    setup = Setup([Output(box, [Speaker("front-left", ["FL", "FR"], at[0], bass_boost=False)], box_eq),
+                   Output(twin, [Speaker("front-right", ["FL"], at[1]),
+                                 Speaker("rear-right", ["FR"], at[2])], twin_eq)],
+                  mic=mic(home), combine_node=combine_node(home), combine_managed=not a.keep_combine)
 
     cal = old.get("calibration", {})
     levels = list(cal.get("levels", {}).values())
@@ -125,6 +168,15 @@ def main():
                                           "rear-right": float(cal.get("align_ms", 0.0))},
                            "source": cal.get("source", "imported"), "ts": cal.get("ts")},
            "sync_ms": dict(zip(IDS[:2], sync, strict=False))}
+    if old.get("sync_undo"):
+        new["sync_undo"] = [{**u, "sync_ms": sync_of(u["sync_ms"])} for u in old["sync_undo"]]
+    if old.get("sync_stable"):
+        new["sync_stable"] = {**old["sync_stable"], "sync_ms": sync_of(old["sync_stable"]["sync_ms"])}
+    if old.get("sync_pins"):
+        new["sync_pins"] = {n: {**pn, "sync_ms": sync_of(pn["sync_ms"])} for n, pn in old["sync_pins"].items()}
+    room = room_of(old.get("room"))
+    if room:
+        new["room"] = room
     over = preset_overrides(proto_presets)
     hist = home / ".local/state/speaker-sync/history.jsonl"
     last = json.loads(hist.read_text().splitlines()[-1]) if hist.exists() and hist.read_text().strip() else None

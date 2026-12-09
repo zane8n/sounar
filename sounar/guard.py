@@ -2,8 +2,10 @@
 no sound and never measures. Every few seconds, and right after device changes or when the
 computer wakes from a stall, it checks and quietly repairs:
 
-  - the default output is the combined output (a reconnecting speaker can grab the default)
-  - Easy Effects runs and plays into the combined output (not straight into one speaker)
+  - the sound goes where sounar.route says, when what is connected changes: headphones or a
+    neckband straight to them, 2+ speakers to the combined output, one speaker on its own
+    (between changes an output you pick by hand stays picked)
+  - Easy Effects runs, and while Sounar is engaged it plays into the combined output
   - the combined output's feeds are unmuted at 100 % (an interrupted measurement can leave one muted)
   - each output's latency offset is the recorded one; after a reconnect, its volume too
   - every output runs the active preset's graph, and Easy Effects' leveling target matches
@@ -25,9 +27,9 @@ import subprocess
 import threading
 import time
 
-from sounar import SounarError, core
+from sounar import SounarError, core, route
 from sounar.measure import KEEPALIVE, left_muted, unmute_streams
-from sounar.state import history, log, measuring
+from sounar.state import history, load_state, log, measuring
 
 INTERVAL = 5            # seconds between routine checks
 GRAPH_EVERY = 6         # check graphs every N routine checks (reading them is heavier)
@@ -65,6 +67,7 @@ class Guard:
         self.gave_up = False
         self.ee_pid = None           # the Easy Effects process last seen
         self.ee_unlinked = 0         # checks in a row that found its output linked to nothing
+        self.seen = None             # the outputs routing depends on, last pass
 
     def check(self, graphs=True) -> list:
         if measuring():
@@ -81,10 +84,13 @@ class Guard:
             if new and self.settle:
                 time.sleep(self.settle)          # let WirePlumber and the combined output settle
         self.known = present
-        sinks = {s.name: s for s in ctx.pw.sinks()}
+        listed = ctx.pw.sinks()
+        sinks = {s.name: s for s in listed}
+        self._route(ctx, listed, msgs)
         if ctx.setup.combine_node not in sinks:
-            return []
-        self._default(ctx, nodes, msgs)
+            for m in msgs:
+                log(f"guard: {m}")
+            return msgs
         self._effects(ctx, nodes, msgs)
         self._feeds(ctx, msgs)
         self._offsets_volumes(ctx, sinks, msgs)
@@ -100,7 +106,7 @@ class Guard:
             outs = [o for o in ctx.setup.outputs if o.node in back]
             names = ", ".join(o.label for o in outs)
             msgs.append(f"{names} reconnected: settings restored")
-            if any(sinks[o.node].bus == "bluetooth" for o in outs if o.node in sinks):
+            if len(present) >= 2 and any(sinks[o.node].bus == "bluetooth" for o in outs if o.node in sinks):
                 body = (f"{names}: settings restored. Its Bluetooth delay may have shifted; "
                         "run `sounar sync` when convenient")
                 ctx.notify("Speaker reconnected", body, "audio-speakers")
@@ -108,11 +114,22 @@ class Guard:
             log(f"guard: {m}")
         return msgs
 
-    def _default(self, ctx, nodes, msgs):
-        d = ctx.pw.default_sink()
-        if d in nodes:
-            ctx.pw.set_default_sink(ctx.setup.combine_node)
-            msgs.append(f"default output was one speaker; set back to {ctx.setup.combine_node}")
+    def _route(self, ctx, listed, msgs):
+        """Send the sound where sounar.route says, but only when what is connected changed (or
+        on the first pass): between changes the default output is yours to pick."""
+        mode = load_state(ctx.presets).get("mode", "on")
+        seen = (mode, tuple(s.name for s in route.personal(ctx.setup, listed)),
+                tuple(route.connected_speakers(ctx.setup, listed)))
+        changed = seen != self.seen or bool(self.reconnected)
+        self.seen = seen
+        if not changed:
+            return
+        tgt, why = route.target(ctx.setup, listed, mode)
+        if tgt is None or tgt == ctx.pw.default_sink():
+            return
+        ctx.pw.set_default_sink(tgt)
+        label = next((s.description for s in listed if s.name == tgt), tgt)
+        msgs.append(f"sound to {label} ({why})")
 
     def _effects(self, ctx, nodes, msgs):
         if not ctx.ee.available():
@@ -145,7 +162,8 @@ class Guard:
                     msgs.append("Easy Effects was running with its output linked to nothing (silence); restarted it")
             return
         self.ee_unlinked = 0
-        if not any(t == ctx.setup.combine_node for t in targets) and any(t in nodes for t in targets):
+        engaged = route.engaged(ctx.setup, ctx.pw.sinks(), load_state(ctx.presets).get("mode", "on"))
+        if engaged and not any(t == ctx.setup.combine_node for t in targets) and any(t in nodes for t in targets):
             ctx.pw.systemctl("restart", EE_UNIT)
             msgs.append("Easy Effects was playing into one speaker only; restarted it")
 
