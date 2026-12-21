@@ -67,6 +67,7 @@ class Guard:
         self.gave_up = False
         self.ee_pid = None           # the Easy Effects process last seen
         self.ee_unlinked = 0         # checks in a row that found its output linked to nothing
+        self.ee_restarted = None     # clock() of the last "linked to nothing" restart
         self.seen = None             # the outputs routing depends on, last pass
 
     def check(self, graphs=True) -> list:
@@ -156,8 +157,10 @@ class Guard:
             # after it starts)
             if hasattr(ctx.pw, "ports_out") and "ee_soe_output_level:output_" in ctx.pw.ports_out():
                 self.ee_unlinked += 1
-                if self.ee_unlinked >= 2:
+                recent = self.ee_restarted is not None and self.clock() - self.ee_restarted < RESTART_GAP_S
+                if self.ee_unlinked >= 2 and not recent:
                     self.ee_unlinked = 0
+                    self.ee_restarted = self.clock()
                     ctx.pw.systemctl("restart", EE_UNIT)
                     msgs.append("Easy Effects was running with its output linked to nothing (silence); restarted it")
             return
